@@ -1,0 +1,82 @@
+diff --git a/bootstrap/helpers/versions.php b/bootstrap/helpers/versions.php
+index baa47d2..b5f5f3f 100644
+--- a/bootstrap/helpers/versions.php
++++ b/bootstrap/helpers/versions.php
+@@ -122,6 +122,7 @@ function fetch_latest_versions(int $tries = 3): ?array
+         return null;
+     }
+     $channel = newest_update_channel($channels);
++    $channels[$channel] = hold_back_until_patched_image_exists($channels[$channel]);
+ 
+     return [
+         'channels' => $channels,
+@@ -130,6 +131,56 @@ function fetch_latest_versions(int $tries = 3): ?array
+     ];
+ }
+ 
++/**
++ * A patched build (COOLIFY_PATCHED_IMAGE) runs its own image, which is built after Coolify releases a version.
++ * Until that image has the new version, offer the running version instead, so an update never tries to pull
++ * an image that does not exist yet. The helper, Sentinel and Traefik versions are not changed.
++ *
++ * @param  array<string, mixed>  $versions  The versions of one channel of versions.json
++ * @return array<string, mixed>
++ */
++function hold_back_until_patched_image_exists(array $versions): array
++{
++    $image = config('constants.coolify.patched_image');
++    $latest = (string) data_get($versions, 'coolify.version');
++    $current = (string) config('constants.coolify.version');
++    if (blank($image) || $latest === '' || version_compare($latest, $current, '<=')) {
++        return $versions;
++    }
++
++    if (! patched_image_exists("{$image}:{$latest}")) {
++        Log::info('Coolify update held back until the patched image exists', ['image' => "{$image}:{$latest}"]);
++        data_set($versions, 'coolify.version', $current);
++    }
++
++    return $versions;
++}
++
++/**
++ * Whether the registry has the image, asked through the Docker CLI of this server (with its registry logins).
++ */
++function patched_image_exists(string $image): bool
++{
++    $server = \App\Models\Server::find(0);
++    if (! $server) {
++        return false;
++    }
++
++    try {
++        $output = instant_remote_process(
++            ['docker manifest inspect '.escapeshellarg($image).' >/dev/null 2>&1 && echo found || echo missing'],
++            $server,
++            false,
++        );
++    } catch (\Throwable $e) {
++        Log::warning('Could not check the patched image', ['image' => $image, 'error' => $e->getMessage()]);
++
++        return false;
++    }
++
++    return trim((string) $output) === 'found';
++}
++
+ /**
+  * The upgrade script of an update channel on the CDN.
+  */
+diff --git a/config/constants.php b/config/constants.php
+index 4dcc4e3..6b615b5 100644
+--- a/config/constants.php
++++ b/config/constants.php
+@@ -26,6 +26,8 @@
+         'cdn_url' => env('CDN_URL', 'https://cdn.coollabs.io'),
+         'versions_url' => env('VERSIONS_URL', env('CDN_URL', 'https://cdn.coollabs.io').'/coolify/versions.json'),
+         'upgrade_script_url' => env('UPGRADE_SCRIPT_URL', env('CDN_URL', 'https://cdn.coollabs.io').'/coolify/upgrade.sh'),
++        // The image of this patched build without its tag (e.g. ghcr.io/user/coolify). Set: a new version is only offered once that image has it.
++        'patched_image' => env('COOLIFY_PATCHED_IMAGE'),
+         'releases_url' => env('RELEASES_URL', 'https://cdn.coollabs.io/coolify/releases.json'),
+         // "sequential" or "concurrent". Empty uses sequential on self-hosted and concurrent on Coolify Cloud.
+         'scheduled_jobs_dispatch_mode' => env('SCHEDULED_JOBS_DISPATCH_MODE'),

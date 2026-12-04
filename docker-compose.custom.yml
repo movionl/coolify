@@ -1,0 +1,15 @@
+# Runs the patched Coolify image instead of the official one.
+# Put this file in /data/coolify/source/: Coolify's install and upgrade scripts
+# include it. Already have a docker-compose.custom.yml? Add these lines to the
+# `coolify` service in it.
+#
+# LATEST_IMAGE is the version that Coolify's upgrade script installs, so every
+# update takes the patched image of that version. COOLIFY_PATCHED_IMAGE makes
+# Coolify offer a new version only once that image exists.
+#
+# Own build (a fork)? Change both to its image.
+services:
+  coolify:
+    image: "ghcr.io/richardpo/coolify:${LATEST_IMAGE:-latest}"
+    environment:
+      - COOLIFY_PATCHED_IMAGE=ghcr.io/richardpo/coolify

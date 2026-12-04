@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # The Coolify version in the Dockerfile. A green pull request is merged and
+  # published by .github/workflows/build.yml.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: daily
+      time: "06:00"
+      timezone: Europe/Amsterdam
+    commit-message:
+      prefix: feat

@@ -1,0 +1,15 @@
+diff --git a/app/Jobs/ApplicationDeploymentJob.php b/app/Jobs/ApplicationDeploymentJob.php
+index aa13e7a..e2cd44e 100644
+--- a/app/Jobs/ApplicationDeploymentJob.php
++++ b/app/Jobs/ApplicationDeploymentJob.php
+@@ -4972,6 +4972,10 @@ protected function generate_coolify_env_variables(bool $forBuildTime = false): C
+         $coolify_envs = collect([]);
+         $local_branch = $this->application->coolifyBranch($this->pull_request_id);
+         if ($this->pull_request_id !== 0) {
++            // The number of the pull request, e.g. APP_URL=https://pr${COOLIFY_PR_ID}.example.com (Is Literal off).
++            if ($this->deployedPreviewVariables()->where('key', 'COOLIFY_PR_ID')->isEmpty()) {
++                $coolify_envs->put('COOLIFY_PR_ID', (string) $this->pull_request_id);
++            }
+             // Only add SOURCE_COMMIT for runtime OR when explicitly enabled for build-time
+             // SOURCE_COMMIT changes with each commit and breaks Docker cache if included in build
+             if (! $forBuildTime || $this->application->settings->include_source_commit_in_build) {

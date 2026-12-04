@@ -1,0 +1,107 @@
+name: Build
+
+# Pull request: build the image as a test (do the patches still apply?). A green
+# pull request of Dependabot is merged, then published.
+# main: build the image for every platform, push it with the Coolify version as
+# its tag and create a release with that version.
+
+on:
+  pull_request:
+    paths: [Dockerfile, patches/**, .github/workflows/build.yml]
+  push:
+    branches: [main]
+    paths: [Dockerfile, patches/**, .github/workflows/build.yml]
+  # Also started by the automerge job: a merge with GITHUB_TOKEN does not start
+  # the push event.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+
+  automerge:
+    needs: test
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - name: Merge the pull request and publish main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          gh pr merge "$PR_URL" --squash --delete-branch
+          gh workflow run build.yml --ref main
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the Coolify version and the image name
+        id: meta
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          version=$(sed -n 's#^FROM coollabsio/coolify:\(.*\)$#\1#p' Dockerfile)
+          if [ -z "$version" ]; then
+            echo "No 'FROM coollabsio/coolify:<version>' in the Dockerfile" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${OWNER,,}/coolify" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.image }}:latest
+
+      - name: Create the release of this version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          IMAGE: ${{ steps.meta.outputs.image }}
+        run: |
+          if gh release view "$VERSION" > /dev/null 2>&1; then
+            echo "Release $VERSION exists; the image was pushed again."
+            exit 0
+          fi
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "Coolify $VERSION" \
+            --notes "Coolify $VERSION with the patches in [patches/](https://github.com/$GH_REPO/tree/$VERSION/patches). Image: \`$IMAGE:$VERSION\`."
