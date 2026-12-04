@@ -2,7 +2,7 @@
 
 The official [Coolify](https://github.com/coollabsio/coolify) image with a few small patches, for self-hosted Coolify. It follows Coolify's stable releases: every release gets a patched image with the same version as its tag, and Coolify's own update keeps working.
 
-Image: `ghcr.io/richardpo/coolify:<version>` (linux/amd64 and linux/arm64).
+Image: `ghcr.io/movionl/coolify:<version>` (linux/amd64 and linux/arm64).
 
 ## Patches
 
@@ -18,11 +18,11 @@ On a new server, and on a server that already runs Coolify (the install script k
 ```sh
 # 1. The compose override that runs the patched image (Coolify's scripts include it)
 sudo mkdir -p /data/coolify/source
-sudo curl -fsSL https://raw.githubusercontent.com/RichardPo/coolify/main/docker-compose.custom.yml \
+sudo curl -fsSL https://raw.githubusercontent.com/movionl/coolify/main/docker-compose.custom.yml \
   -o /data/coolify/source/docker-compose.custom.yml
 
 # 2. Coolify's official installer, at the newest patched version
-VERSION=$(curl -fsSL https://api.github.com/repos/RichardPo/coolify/releases/latest | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p')
+VERSION=$(curl -fsSL https://api.github.com/repos/movionl/coolify/releases/latest | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p')
 curl -fsSL https://cdn.coollabs.io/coolify/install.sh | sudo bash -s "$VERSION"
 ```
 
@@ -33,7 +33,7 @@ curl -fsSL https://cdn.coollabs.io/coolify/install.sh | sudo bash -s "$VERSION"
 Check that it runs the patched image:
 
 ```sh
-docker inspect coolify --format '{{.Config.Image}}'   # ghcr.io/richardpo/coolify:<version>
+docker inspect coolify --format '{{.Config.Image}}'   # ghcr.io/movionl/coolify:<version>
 docker exec coolify grep -c COOLIFY_PR_ID /var/www/html/app/Jobs/ApplicationDeploymentJob.php
 ```
 
@@ -42,7 +42,7 @@ docker exec coolify grep -c COOLIFY_PR_ID /var/www/html/app/Jobs/ApplicationDepl
 Nothing to do. When Coolify releases a version:
 
 1. Dependabot opens a pull request here that moves the `FROM` line of the [`Dockerfile`](Dockerfile).
-2. CI builds it as a test. Green: the pull request is merged, CI pushes `ghcr.io/richardpo/coolify:<version>` and creates the release `<version>`.
+2. CI builds it as a test. Green: the pull request is merged, CI pushes `ghcr.io/movionl/coolify:<version>` and creates the release `<version>`.
 3. Coolify sees the new version at its next update check (`wait-for-image.patch`) and updates itself as usual: Coolify's upgrade script pulls the image of `docker-compose.custom.yml` with the new version as its tag.
 
 A patch that no longer applies to a new version makes the pull request red. No image is built, so Coolify keeps running the last patched version until the patch is fixed here.

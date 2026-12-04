@@ -10,6 +10,6 @@
 # Own build (a fork)? Change both to its image.
 services:
   coolify:
-    image: "ghcr.io/richardpo/coolify:${LATEST_IMAGE:-latest}"
+    image: "ghcr.io/movionl/coolify:${LATEST_IMAGE:-latest}"
     environment:
-      - COOLIFY_PATCHED_IMAGE=ghcr.io/richardpo/coolify
+      - COOLIFY_PATCHED_IMAGE=ghcr.io/movionl/coolify
